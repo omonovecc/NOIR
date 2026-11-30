@@ -1,18 +1,29 @@
 # NOIR
 
-A sharp, monochrome desktop music player for Windows 10/11.
+A sharp, monochrome desktop music player for Windows 10 and 11.
 
-NOIR is an independent redesign and desktop-player starter based on the MIT-licensed SoundCloud-Desktop project by zxcloli666. It keeps its own name, visual identity and implementation. The upstream project is not affiliated with NOIR.
+NOIR is a separate project with its own name, interface and visual identity. Its initial concept was inspired by the MIT-licensed [SoundCloud-Desktop](https://github.com/zxcloli666/SoundCloud-Desktop) project by zxcloli666. NOIR is not affiliated with SoundCloud.
 
-## Current state
+## Included in this build
 
-The first commit establishes the NOIR visual shell and interactive local-library prototype:
-- monochrome interface with a compact navigation rail and full player
-- searchable demo library, liked tracks and queue
-- local audio file import and playback
-- responsive layout and keyboard-friendly controls
+- Dark monochrome desktop interface and compact playback bar.
+- Local audio import and playback for formats supported by the installed WebView/browser.
+- Imported audio files stored in IndexedDB so they remain available after restarting the app.
+- Search, sorting, liked tracks and queue.
+- Create playlists, add/remove tracks, import and export M3U playlist files.
+- Six-band Web Audio equalizer with presets.
+- Per-track lyrics/notes editor (manual text; no automatic lyrics provider).
+- Keyboard shortcuts: Space play/pause, left/right seek, up/down volume, N next track.
+- Tauri 2 Windows desktop shell and a Windows build workflow.
 
-Online catalog, account sync, recommendations, lyrics providers and native Windows integrations are not enabled in this starter yet. They require their own service/API integration and testing.
+## Not included yet
+
+- SoundCloud online search, account sign-in, stream playback and recommendations.
+- Automatic lyrics fetching or synchronized lyrics.
+- Spotify/Apple Music integration, cloud sync and remote playlist import.
+- Native Windows media-session and system-tray integration.
+
+These require separate service/API integrations and additional native implementation. Demo catalogue entries are placeholders; actual playback requires importing local audio files.
 
 ## Development
 
@@ -23,7 +34,7 @@ npm install
 npm run tauri dev
 ```
 
-Build a Windows installer:
+Build Windows installers:
 
 ```bash
 npm run tauri build
@@ -31,6 +42,6 @@ npm run tauri build
 
 ## Attribution and license
 
-This project is inspired by and derives its starting point from [SoundCloud-Desktop](https://github.com/zxcloli666/SoundCloud-Desktop), Copyright (c) 2025, by zxcloli666, distributed under the MIT License. The upstream license is preserved in [LICENSE](./LICENSE).
+The initial NOIR project concept was inspired by [SoundCloud-Desktop](https://github.com/zxcloli666/SoundCloud-Desktop), Copyright (c) 2025, distributed under the MIT License. The upstream MIT license text is preserved in [LICENSE](./LICENSE).
 
-NOIR branding, layout and original files in this repository are maintained separately. SoundCloud is a trademark of its respective owner; NOIR is not an official SoundCloud product.
+NOIR's branding and interface are maintained separately. SoundCloud is a trademark of its respective owner.
