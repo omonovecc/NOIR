@@ -12,18 +12,21 @@ NOIR is a separate project with its own name, interface and visual identity. Its
 - Search, sorting, liked tracks and queue.
 - Create playlists, add/remove tracks, import and export M3U playlist files.
 - Six-band Web Audio equalizer with presets.
-- Per-track lyrics/notes editor (manual text; no automatic lyrics provider).
+- Per-track lyrics/notes editor with LRC timestamp parsing and line highlighting for text supplied by the user.
 - Keyboard shortcuts: Space play/pause, left/right seek, up/down volume, N next track.
+- Web Media Session actions and track metadata for compatible Windows media controls.
+- SoundCloud public track/playlist embed player and browser-based SoundCloud search.
+- Lightweight local recommendations ranked from liked tracks and artists.
 - Tauri 2 Windows desktop shell and a Windows build workflow.
 
 ## Not included yet
 
-- SoundCloud online search, account sign-in, stream playback and recommendations.
-- Automatic lyrics fetching or synchronized lyrics.
+- Direct SoundCloud API search, account sign-in, native NOIR streaming controls and SoundCloud-personalized recommendations. The current Discover page uses SoundCloud's official embedded player for public URLs.
+- Automatic lyrics fetching. Timed LRC highlighting is supported for lyrics text supplied by the user.
 - Spotify/Apple Music integration, cloud sync and remote playlist import.
-- Native Windows media-session and system-tray integration.
+- A dedicated native Windows system-tray integration. Windows media keys/overlay use the WebView Media Session API where supported.
 
-These require separate service/API integrations and additional native implementation. Demo catalogue entries are placeholders; actual playback requires importing local audio files.
+Direct SoundCloud API access requires registered developer credentials. SoundCloud's current app-registration guide states that an Artist Pro subscription is required to register an API application; its API uses OAuth 2.1 with PKCE and requires keeping the client secret out of the shipped frontend. A secure backend/token service is needed before adding full API search and NOIR account sign-in. Some SoundCloud tracks may be restricted from off-platform streaming. Demo catalogue entries are placeholders; local playback requires importing audio files, while SoundCloud playback uses the official embedded player.
 
 ## Development
 
