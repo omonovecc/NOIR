@@ -1,154 +1,75 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  AudioLines, ChevronDown, Disc3, Heart,
-  Home, Library, ListMusic, Maximize2, MoreHorizontal, Music2, Pause, Play, Plus,
-  Search, Settings2, Shuffle, SkipBack, SkipForward, SlidersHorizontal, Volume2,
-  X, Repeat2, Upload, Radio
-} from "lucide-react";
+import { AudioLines, ChevronDown, Disc3, Heart, Home, Library, ListMusic, Maximize2, MoreHorizontal, Music2, Pause, Play, Plus, Search, Settings2, Shuffle, SkipBack, SkipForward, SlidersHorizontal, Volume2, X, Repeat2, Upload, Radio, Download, Trash2, Headphones, Mic2, Check, FolderPlus } from "lucide-react";
 
-type Track = { id: number; title: string; artist: string; album: string; duration: string; cover: string; src?: string; liked?: boolean };
+type Track={id:number;title:string;artist:string;album:string;duration:string;cover:string;src?:string;liked?:boolean;local?:boolean;blobKey?:string};
+type Playlist={id:string;name:string;trackIds:number[]};
+type Band={frequency:number;gain:number};
+const DB="noir.player.library",TRACKS="noir.player.tracks",PLAYLISTS="noir.player.playlists",LYRICS="noir.player.lyrics";
+const seed:Track[]=[
+{id:1,title:"Midnight City",artist:"M83",album:"Hurry Up, We're Dreaming",duration:"4:03",cover:"linear-gradient(145deg,#272c36,#090a0d 65%,#8d929c)"},
+{id:2,title:"The Less I Know The Better",artist:"Tame Impala",album:"Currents",duration:"3:36",cover:"linear-gradient(145deg,#b45e37,#431e2a 58%,#120d16)"},
+{id:3,title:"After Dark",artist:"Mr.Kitty",album:"Time",duration:"4:17",cover:"linear-gradient(145deg,#4d5665,#171b29 55%,#090a0d)"},
+{id:4,title:"A Real Hero",artist:"College & Electric Youth",album:"Drive",duration:"4:27",cover:"linear-gradient(145deg,#b7a08a,#6a4b4c 50%,#17151b)"},
+{id:5,title:"Genesis",artist:"Justice",album:"†",duration:"3:54",cover:"linear-gradient(145deg,#d2d2d2,#656565 48%,#151515)"},
+{id:6,title:"Resonance",artist:"HOME",album:"Odyssey",duration:"3:32",cover:"linear-gradient(145deg,#d8a6aa,#7e657d 50%,#26253d)"}];
+const bands:Band[]=[{frequency:60,gain:0},{frequency:170,gain:0},{frequency:350,gain:0},{frequency:1000,gain:0},{frequency:3500,gain:0},{frequency:10000,gain:0}];
+const presets:Record<string,number[]>={Flat:[0,0,0,0,0,0],Bass:[6,5,2,0,-1,-1],Vocal:[-2,0,3,4,2,-1],Treble:[-2,-1,0,2,4,6],"Late night":[3,2,0,-1,2,3]};
+function read<T>(key:string,def:T):T{try{const s=localStorage.getItem(key);return s?JSON.parse(s) as T:def;}catch{return def;}}
+function dbOpen():Promise<IDBDatabase>{return new Promise((ok,no)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains("audio"))r.result.createObjectStore("audio");};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});}
+async function dbPut(k:string,b:Blob){const d=await dbOpen();await new Promise<void>((ok,no)=>{const t=d.transaction("audio","readwrite");t.objectStore("audio").put(b,k);t.oncomplete=()=>ok();t.onerror=()=>no(t.error);});d.close();}
+async function dbGet(k:string){const d=await dbOpen();const b=await new Promise<Blob|null>((ok,no)=>{const r=d.transaction("audio").objectStore("audio").get(k);r.onsuccess=()=>ok(r.result??null);r.onerror=()=>no(r.error);});d.close();return b;}
+async function dbDel(k:string){const d=await dbOpen();await new Promise<void>((ok,no)=>{const t=d.transaction("audio","readwrite");t.objectStore("audio").delete(k);t.oncomplete=()=>ok();t.onerror=()=>no(t.error);});d.close();}
+function time(s:number){return Number.isFinite(s)?Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0"):"0:00";}
+function Cover({track,large=false}:{track:Track;large?:boolean}){return <div className={large?"cover cover-large":"cover"} style={{background:track.cover}}><span className="cover-mark">N<span>•</span></span><span className="cover-grain"/></div>;}
 
-const initialTracks: Track[] = [
-  { id: 1, title: "Midnight City", artist: "M83", album: "Hurry Up, We're Dreaming", duration: "4:03", cover: "linear-gradient(145deg,#272c36,#090a0d 65%,#8d929c)" },
-  { id: 2, title: "The Less I Know The Better", artist: "Tame Impala", album: "Currents", duration: "3:36", cover: "linear-gradient(145deg,#b45e37,#431e2a 58%,#120d16)" },
-  { id: 3, title: "After Dark", artist: "Mr.Kitty", album: "Time", duration: "4:17", cover: "linear-gradient(145deg,#4d5665,#171b29 55%,#090a0d)" },
-  { id: 4, title: "A Real Hero", artist: "College & Electric Youth", album: "Drive", duration: "4:27", cover: "linear-gradient(145deg,#b7a08a,#6a4b4c 50%,#17151b)" },
-  { id: 5, title: "Genesis", artist: "Justice", album: "†", duration: "3:54", cover: "linear-gradient(145deg,#d2d2d2,#656565 48%,#151515)" },
-  { id: 6, title: "Resonance", artist: "HOME", album: "Odyssey", duration: "3:32", cover: "linear-gradient(145deg,#d8a6aa,#7e657d 50%,#26253d)" },
-];
+export default function App(){
+const [tracks,setTracks]=useState(seed),[currentId,setCurrentId]=useState(1),[playing,setPlaying]=useState(false),[section,setSection]=useState("Overview"),[query,setQuery]=useState(""),[queueOpen,setQueueOpen]=useState(false),[volume,setVolume]=useState(72),[progress,setProgress]=useState(0),[shuffle,setShuffle]=useState(false),[repeat,setRepeat]=useState(false);
+const [playlists,setPlaylists]=useState<Playlist[]>(()=>read(PLAYLISTS,[])),[activePlaylist,setActivePlaylist]=useState<string|null>(null),[playlistName,setPlaylistName]=useState(""),[createOpen,setCreateOpen]=useState(false),[addTrack,setAddTrack]=useState<number|null>(null);
+const [eqOpen,setEqOpen]=useState(false),[eq,setEq]=useState(bands),[preset,setPreset]=useState("Flat"),[lyrics,setLyrics]=useState<Record<number,string>>(()=>read(LYRICS,{})),[lyricsOpen,setLyricsOpen]=useState(false),[lyricsDraft,setLyricsDraft]=useState(""),[toast,setToast]=useState("");
+const [sort,setSort]=useState("recent"),[ready,setReady]=useState(false);
+const audio=useRef<HTMLAudioElement>(null),picker=useRef<HTMLInputElement>(null),ctx=useRef<AudioContext|null>(null),filters=useRef<BiquadFilterNode[]>([]);
+const current=tracks.find(t=>t.id===currentId)??tracks[0],active=playlists.find(p=>p.id===activePlaylist);
+const listed=useMemo(()=>{let a=section==="Liked"?tracks.filter(t=>t.liked):section==="Playlist"&&active?active.trackIds.map(id=>tracks.find(t=>t.id===id)).filter((t):t is Track=>!!t):tracks;if(query)a=a.filter(t=>(t.title+" "+t.artist+" "+t.album).toLowerCase().includes(query.toLowerCase()));if(sort==="title")a=[...a].sort((x,y)=>x.title.localeCompare(y.title));if(sort==="artist")a=[...a].sort((x,y)=>x.artist.localeCompare(y.artist));return a;},[tracks,section,active,query,sort]);
+useEffect(()=>{let dead=false;(async()=>{const saved=read<Array<Omit<Track,"src">>>(TRACKS,[]),[]);const restored:Track[]=[];for(const t of saved){if(t.blobKey){const b=await dbGet(t.blobKey).catch(()=>null);if(b)restored.push({...t,src:URL.createObjectURL(b)});}}if(!dead&&restored.length)setTracks(old=>[...restored,...old]);if(!dead)setReady(true);})();return()=>{dead=true;};},[]);
+useEffect(()=>{if(ready)localStorage.setItem(TRACKS,JSON.stringify(tracks.filter(t=>t.local).map(({src,...t})=>t)));},[tracks,ready]);
+useEffect(()=>{localStorage.setItem(PLAYLISTS,JSON.stringify(playlists));},[playlists]);
+useEffect(()=>{localStorage.setItem(LYRICS,JSON.stringify(lyrics));},[lyrics]);
+useEffect(()=>{const a=audio.current;if(!a||!current)return;a.volume=volume/100;if(current.src&&a.src!==current.src){a.src=current.src;a.load();}else if(!current.src){a.removeAttribute("src");a.load();}if(playing&&current.src)void a.play().catch(()=>setPlaying(false));else a.pause();},[currentId,current?.src,volume,playing]);
+useEffect(()=>{const a=audio.current;if(!a)return;try{const C=window.AudioContext||(window as typeof window&{webkitAudioContext?:typeof AudioContext}).webkitAudioContext;if(!C)return;if(!ctx.current){const c=new C();ctx.current=c;const src=c.createMediaElementSource(a);filters.current=bands.map((b,i)=>{const f=c.createBiquadFilter();f.type=i===0?"lowshelf":i===5?"highshelf":"peaking";f.frequency.value=b.frequency;f.Q.value=1;return f;});src.connect(filters.current[0]);filters.current.forEach((f,i)=>f.connect(i===5?c.destination:filters.current[i+1]));}eq.forEach((b,i)=>{if(filters.current[i])filters.current[i].gain.value=b.gain;});if(playing&&ctx.current.state==="suspended")void ctx.current.resume();}catch{}},[eq,playing]);
+const play=(t:Track)=>{setCurrentId(t.id);setPlaying(!!t.src);};
+const next=()=>{if(!tracks.length)return;if(repeat&&current){setCurrentId(current.id);setPlaying(!!current.src);return;}const i=tracks.findIndex(t=>t.id===currentId),t=shuffle?tracks[Math.floor(Math.random()*tracks.length)]:tracks[(i+1)%tracks.length];if(t)play(t);};
+useEffect(()=>{const key=(e:KeyboardEvent)=>{const el=e.target as HTMLElement|null;if(el&&(el.tagName==="INPUT"||el.tagName==="TEXTAREA"||el.isContentEditable))return;if(e.code==="Space"){e.preventDefault();setPlaying(v=>!v);}if(e.code==="ArrowRight"&&audio.current)audio.current.currentTime+=5;if(e.code==="ArrowLeft"&&audio.current)audio.current.currentTime=Math.max(0,audio.current.currentTime-5);if(e.code==="ArrowUp"){e.preventDefault();setVolume(v=>Math.min(100,v+5));}if(e.code==="ArrowDown"){e.preventDefault();setVolume(v=>Math.max(0,v-5));}if(e.key.toLowerCase()==="n")next();};window.addEventListener("keydown",key);return()=>window.removeEventListener("keydown",key);});
+useEffect(()=>{if(!toast)return;const t=window.setTimeout(()=>setToast(""),2400);return()=>window.clearTimeout(t);},[toast]);
+const importAudio=async(files:FileList|null)=>{if(!files)return;const added:Track[]=[];for(const file of Array.from(files).filter(f=>f.type.startsWith("audio/"))){const id=Date.now()+Math.floor(Math.random()*99999),blobKey="audio-"+id;try{await dbPut(blobKey,file);}catch{setToast("Не удалось сохранить аудиофайл.");continue;}added.push({id,title:file.name.replace(/\.[^.]+$/,""),artist:"Локальный файл",album:"На этом устройстве",duration:"--:--",cover:"linear-gradient(145deg,#454545,#101010)",src:URL.createObjectURL(file),local:true,blobKey});}if(added.length){setTracks(a=>[...added,...a]);play(added[0]);setSection("Library");setToast("Добавлено файлов: "+added.length);}if(picker.current)picker.current.value="";};
+const remove=async(t:Track)=>{if(t.blobKey)await dbDel(t.blobKey);if(t.src)URL.revokeObjectURL(t.src);setTracks(a=>a.filter(x=>x.id!==t.id));setPlaylists(a=>a.map(p=>({...p,trackIds:p.trackIds.filter(id=>id!==t.id)})));if(currentId===t.id){setPlaying(false);const n=tracks.find(x=>x.id!==t.id);if(n)setCurrentId(n.id);}setToast("Трек удалён.");};
+const create=()=>{if(!playlistName.trim())return;const p={id:crypto.randomUUID(),name:playlistName.trim(),trackIds:[]};setPlaylists(a=>[...a,p]);setActivePlaylist(p.id);setSection("Playlist");setPlaylistName("");setCreateOpen(false);};
+const add=(id:string,trackId:number)=>{setPlaylists(a=>a.map(p=>p.id===id?{...p,trackIds:p.trackIds.includes(trackId)?p.trackIds:[...p.trackIds,trackId]}:p));setAddTrack(null);setToast("Добавлено в плейлист.");};
+const exportM3u=(p:Playlist)=>{const lines=["#EXTM3U",...p.trackIds.map(id=>{const t=tracks.find(x=>x.id===id);return t?"#EXTINF:-1,"+t.artist+" - "+t.title+"\n"+(t.local?t.title:t.src??t.title):"";}).filter(Boolean)];const u=URL.createObjectURL(new Blob([lines.join("\n")],{type:"audio/x-mpegurl"}));const a=document.createElement("a");a.href=u;a.download=p.name+".m3u";a.click();URL.revokeObjectURL(u);};
+const importM3u=async(file:File|null)=>{if(!file)return;const lines=(await file.text()).split(/\r?\n/).filter(x=>x&&!x.startsWith("#"));const ids=lines.map(path=>tracks.find(t=>t.title.toLowerCase()===path.split(/[\\/]/).pop()?.replace(/\.[^.]+$/,"").toLowerCase())?.id).filter((x):x is number=>x!==undefined);const p={id:crypto.randomUUID(),name:file.name.replace(/\.(m3u8?|txt)$/i,""),trackIds:ids};setPlaylists(a=>[...a,p]);setActivePlaylist(p.id);setSection("Playlist");setToast("Найдено треков: "+ids.length);};
+const setPreset=(name:string)=>{setPresetName(name);setEq(eq.map((b,i)=>({...b,gain:presets[name][i]})));};
+const [presetName,setPresetName]=useState("Flat");
+const setGain=(i:number,v:number)=>{setPresetName("Custom");setEq(eq.map((b,n)=>n===i?{...b,gain:v}:b));};
+const saveLyrics=()=>{if(current)setLyrics(a=>({...a,[current.id]:lyricsDraft}));setLyricsOpen(false);};
 
-const navItems = [
-  { label: "Overview", icon: Home }, { label: "Discover", icon: Radio },
-  { label: "Library", icon: Library }, { label: "Playlists", icon: ListMusic },
-];
-
-function Cover({ track, large = false }: { track: Track; large?: boolean }) {
-  return <div className={large ? "cover cover-large" : "cover"} style={{ background: track.cover }}>
-    <span className="cover-mark">N<span>•</span></span>
-    <span className="cover-grain" />
-  </div>;
+return <div className="app-shell">
+<audio ref={audio} onTimeUpdate={e=>{const a=e.currentTarget;if(a.duration)setProgress(a.currentTime/a.duration*100);}} onLoadedMetadata={e=>{const d=e.currentTarget.duration;if(current?.duration==="--:--")setTracks(a=>a.map(t=>t.id===current.id?{...t,duration:time(d)}:t));}} onEnded={next}/>
+<aside className="sidebar"><div className="brand"><div className="brand-symbol">N<span>•</span></div><div><b>NOIR</b><small>LISTEN IN THE DARK</small></div></div><div className="side-label">WORKSPACE</div><nav>{[{label:"Overview",icon:Home},{label:"Discover",icon:Radio},{label:"Library",icon:Library},{label:"Playlists",icon:ListMusic}].map(n=><button key={n.label} className={section===n.label?"nav-item active":"nav-item"} onClick={()=>{setSection(n.label);setActivePlaylist(null);}}><n.icon size={17}/><span>{n.label}</span>{n.label==="Library"&&<span className="nav-count">{tracks.length}</span>}</button>)}</nav><div className="side-label side-label-spaced">YOUR COLLECTION</div><button className={section==="Liked"?"nav-item active":"nav-item"} onClick={()=>setSection("Liked")}><Heart size={17}/><span>Liked tracks</span><span className="nav-count">{tracks.filter(t=>t.liked).length}</span></button><button className="nav-item" onClick={()=>setQueueOpen(true)}><ListMusic size={17}/><span>Up next</span></button><div className="side-label side-label-spaced">PLAYLISTS <button className="mini-add" onClick={()=>setCreateOpen(true)}><Plus size={12}/></button></div><div className="sidebar-playlists">{playlists.map(p=><button key={p.id} className={activePlaylist===p.id?"nav-item active":"nav-item"} onClick={()=>{setActivePlaylist(p.id);setSection("Playlist");}}><Disc3 size={15}/><span>{p.name}</span></button>)}</div><div className="sidebar-bottom"><div className="storage-card"><div className="storage-icon"><Headphones size={18}/></div><div><b>YOUR SOUND. YOUR RULES.</b><p>Bring your music into NOIR.</p></div><button onClick={()=>picker.current?.click()}><Plus size={17}/></button></div><button className={section==="Settings"?"nav-item active":"nav-item"} onClick={()=>setSection("Settings")}><Settings2 size={17}/><span>Settings</span></button><div className="profile"><div className="avatar">N</div><div><b>LOCAL LISTENER</b><small>PERSONAL LIBRARY</small></div><MoreHorizontal size={18}/></div></div></aside>
+<main className="main-panel"><header className="topbar"><div className="breadcrumbs"><span>NOIR</span><span className="slash">/</span><b>{section==="Playlist"?(active?.name??"PLAYLIST"):section.toUpperCase()}</b></div><div className="top-actions"><div className="searchbox"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search your library..."/><kbd>CTRL K</kbd></div><button className="icon-button" onClick={()=>setQueueOpen(v=>!v)}><ListMusic size={18}/></button><button className="icon-button" onClick={()=>setEqOpen(v=>!v)}><SlidersHorizontal size={18}/></button></div></header>
+<div className="content"><section className="hero"><div className="hero-copy"><div className="eyebrow"><span className="live-dot"/> YOUR PERSONAL SOUND SYSTEM <span className="eyebrow-line"/></div><h1>Music, without<br/><em>the noise.</em></h1><p>A quieter place for the music that moves you.<br/>Your library. Your rhythm. Your rules.</p><div className="hero-actions"><button className="primary-button" onClick={()=>{const t=listed.find(x=>x.src)||listed[0];if(t)play(t);}}><Play size={15} fill="currentColor"/> PLAY YOUR LIBRARY</button><button className="text-button" onClick={()=>picker.current?.click()}><Upload size={15}/> IMPORT MUSIC</button></div></div><div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="hero-disc"><div className="disc-grooves"/><div className="disc-center">N<span>•</span></div></div><div className="art-caption"><span>FIG. 001</span><span>FORM FOLLOWS FEELING</span></div></div><div className="hero-index">001 <span>/</span> 004</div></section>
+<div className="section-heading"><div><div className="eyebrow muted">{section==="Liked"?"YOUR PERSONAL SELECTION":section==="Playlist"?"HAND-PICKED TRACKS":"CURATED FOR YOU"}</div><h2>{section==="Liked"?"Your favourites":section==="Library"?"Your library":section==="Playlists"?"Your playlists":section==="Playlist"?(active?.name??"Playlist"):section==="Discover"?"Discover music":section==="Settings"?"Preferences":"In rotation"}<span className="heading-period">.</span></h2></div><div className="section-tools">{section==="Playlist"&&active&&<><button className="filter-button" onClick={()=>exportM3u(active)}><Download size={14}/> EXPORT M3U</button><button className="filter-button" onClick={()=>{setPlaylists(a=>a.filter(p=>p.id!==active.id));setActivePlaylist(null);setSection("Playlists");}}>DELETE</button></>}<span>{listed.length.toString().padStart(2,"0")} TRACKS</span><select className="sort-select" value={sort} onChange={e=>setSort(e.target.value)}><option value="recent">RECENT</option><option value="title">TITLE</option><option value="artist">ARTIST</option></select></div></div>
+{section==="Settings"?<div className="settings-panel"><h3>Playback & library</h3><p>Imported audio is stored in this device's local library.</p><div className="setting-row"><div><b>Local audio library</b><small>Import audio files stored on this device.</small></div><button className="outline-button" onClick={()=>picker.current?.click()}>IMPORT FILES</button></div><div className="setting-row"><div><b>Shuffle playback</b><small>Play tracks in random order.</small></div><button className={shuffle?"toggle on":"toggle"} onClick={()=>setShuffle(v=>!v)}><span/></button></div><div className="setting-row"><div><b>Repeat current track</b><small>Restart the track when it ends.</small></div><button className={repeat?"toggle on":"toggle"} onClick={()=>setRepeat(v=>!v)}><span/></button></div><div className="setting-row"><div><b>Equalizer</b><small>Six-band audio EQ with presets.</small></div><button className="outline-button" onClick={()=>setEqOpen(true)}>OPEN EQ</button></div><div className="setting-row"><div><b>Keyboard shortcuts</b><small>Space play/pause · ←/→ seek · ↑/↓ volume · N next.</small></div><span className="shortcut-chip">SHORTCUTS</span></div></div>
+:section==="Playlists"?<div className="playlist-grid"><button className="playlist-create-card" onClick={()=>setCreateOpen(true)}><FolderPlus size={25}/><b>CREATE PLAYLIST</b><span>Start a new collection</span></button>{playlists.map(p=><button className="playlist-card" key={p.id} onClick={()=>{setActivePlaylist(p.id);setSection("Playlist");}}><div className="playlist-art"><Disc3 size={34}/></div><b>{p.name}</b><span>{p.trackIds.length} TRACKS</span></button>)}</div>
+:section==="Lyrics"?<div className="lyrics-panel"><div className="lyrics-toolbar"><b>LYRICS / {current?.title}</b><button className="outline-button" onClick={()=>{setLyricsDraft(current?lyrics[current.id]??"": "");setLyricsOpen(true);}}>EDIT LYRICS</button></div><pre>{current?(lyrics[current.id]||"No lyrics saved yet. Add your own text with the edit button."):"Select a track."}</pre></div>
+:<div className="track-table"><div className="table-head"><span>#</span><span>TRACK</span><span>ALBUM</span><span>TIME</span><span/></div>{listed.map((t,i)=><div key={t.id} className={current?.id===t.id?"track-row current":"track-row"} onDoubleClick={()=>play(t)}><span className="track-number">{current?.id===t.id&&playing?<AudioLines size={15}/>:String(i+1).padStart(2,"0")}</span><div className="track-info"><Cover track={t}/><div><b>{t.title}</b><small>{t.artist}{t.local?" · LOCAL":""}</small></div></div><span className="album-name">{t.album}</span><span className="duration">{t.duration}</span><div className="track-actions"><button className={t.liked?"liked":""} onClick={()=>setTracks(a=>a.map(x=>x.id===t.id?{...x,liked:!x.liked}:x))}><Heart size={16} fill={t.liked?"currentColor":"none"}/></button><button onClick={()=>setAddTrack(t.id)} aria-label="Add to playlist"><ListPlusIcon/></button>{t.local&&<button onClick={()=>void remove(t)}><Trash2 size={15}/></button>}<button><MoreHorizontal size={17}/></button></div></div>)}{!listed.length&&<div className="empty-state"><Music2 size={26}/><b>Nothing here yet.</b><span>Try another search or import music.</span><button className="outline-button" onClick={()=>picker.current?.click()}>IMPORT AUDIO</button></div>}</div>}
+<div className="bottom-note"><span>NOIR / DESIGNED FOR DEEP LISTENING</span><span>{tracks.filter(t=>t.local).length} LOCAL FILES <span className="note-dot"/> WINDOWS 10 / 11</span></div></div></main>
+<aside className={queueOpen?"queue-panel open":"queue-panel"}><div className="queue-head"><div><span className="eyebrow muted">YOUR SESSION</span><h3>Up next<span className="heading-period">.</span></h3></div><button className="icon-button" onClick={()=>setQueueOpen(false)}><X size={18}/></button></div>{current&&<div className="now-playing-card"><Cover track={current} large/><div><small>NOW PLAYING</small><b>{current.title}</b><span>{current.artist}</span></div><AudioLines size={18}/></div>}<div className="queue-label">NEXT IN LINE <span>{tracks.length.toString().padStart(2,"0")}</span></div>{tracks.filter(t=>t.id!==currentId).map((t,i)=><button className="queue-row" key={t.id} onClick={()=>play(t)}><span>{String(i+1).padStart(2,"0")}</span><Cover track={t}/><div><b>{t.title}</b><small>{t.artist}</small></div><span className="duration">{t.duration}</span></button>)}<div className="queue-footer"><button onClick={()=>setQueueOpen(false)}>CLOSE QUEUE <ChevronDown size={14}/></button></div></aside>
+{eqOpen&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setEqOpen(false);}}><div className="modal eq-modal"><div className="modal-head"><div><span className="eyebrow muted">SOUND SHAPING</span><h3>Equalizer<span className="heading-period">.</span></h3></div><button className="icon-button" onClick={()=>setEqOpen(false)}><X size={18}/></button></div><div className="preset-row">{Object.keys(presets).map(n=><button key={n} className={presetName===n?"preset-chip selected":"preset-chip"} onClick={()=>setPreset(n)}>{n}</button>)}</div><div className="eq-bands">{eq.map((b,i)=><label className="eq-band" key={b.frequency}><span>{b.frequency>=1000?b.frequency/1000+"k":b.frequency}</span><input type="range" min="-12" max="12" value={b.gain} onChange={e=>setGain(i,Number(e.target.value))} style={{writingMode:"vertical-lr",direction:"rtl"}}/><b>{b.gain>0?"+":""}{b.gain} dB</b></label>)}</div><div className="modal-foot"><span>6-BAND AUDIO EQ</span><button className="outline-button" onClick={()=>setPreset("Flat")}>RESET</button></div></div></div>}
+{createOpen&&<div className="modal-backdrop"><div className="modal small-modal"><div className="modal-head"><div><span className="eyebrow muted">NEW COLLECTION</span><h3>Create playlist<span className="heading-period">.</span></h3></div><button className="icon-button" onClick={()=>setCreateOpen(false)}><X size={18}/></button></div><input className="modal-input" autoFocus value={playlistName} onChange={e=>setPlaylistName(e.target.value)} onKeyDown={e=>{if(e.key==="Enter")create();}} placeholder="Playlist name"/><div className="modal-actions"><button className="outline-button" onClick={()=>setCreateOpen(false)}>CANCEL</button><button className="primary-button" onClick={create}><Plus size={14}/> CREATE</button></div></div></div>}
+{addTrack!==null&&<div className="modal-backdrop"><div className="modal small-modal"><div className="modal-head"><div><span className="eyebrow muted">ORGANIZE YOUR MUSIC</span><h3>Add to playlist<span className="heading-period">.</span></h3></div><button className="icon-button" onClick={()=>setAddTrack(null)}><X size={18}/></button></div>{playlists.map(p=><button className="playlist-pick" key={p.id} onClick={()=>add(p.id,addTrack)}><Disc3 size={17}/>{p.name}<Plus size={15}/></button>)}{!playlists.length&&<p className="empty-copy">Create a playlist first.</p>}<button className="text-button" onClick={()=>{setAddTrack(null);setCreateOpen(true);}}>+ NEW PLAYLIST</button></div></div>}
+{lyricsOpen&&<div className="modal-backdrop"><div className="modal lyrics-modal"><div className="modal-head"><div><span className="eyebrow muted">PERSONAL NOTES</span><h3>Edit lyrics<span className="heading-period">.</span></h3></div><button className="icon-button" onClick={()=>setLyricsOpen(false)}><X size={18}/></button></div><textarea className="lyrics-input" value={lyricsDraft} onChange={e=>setLyricsDraft(e.target.value)} placeholder="Paste or type lyrics / notes for this track..."/><div className="modal-actions"><button className="outline-button" onClick={()=>setLyricsOpen(false)}>CANCEL</button><button className="primary-button" onClick={saveLyrics}><Check size={14}/> SAVE</button></div></div></div>}
+{toast&&<div className="toast"><Check size={15}/>{toast}</div>}
+<footer className="player-bar"><div className="player-track">{current&&<><Cover track={current}/><div><b>{current.title}</b><small>{current.artist}</small></div><button className={current.liked?"liked":""} onClick={()=>setTracks(a=>a.map(t=>t.id===current.id?{...t,liked:!t.liked}:t))}><Heart size={17} fill={current.liked?"currentColor":"none"}/></button></>}</div><div className="player-center"><div className="transport"><button className={shuffle?"control active-control":"control"} onClick={()=>setShuffle(v=>!v)}><Shuffle size={16}/></button><button className="control" onClick={()=>{const i=tracks.findIndex(t=>t.id===currentId),p=tracks[(i-1+tracks.length)%tracks.length];if(p)play(p);}}><SkipBack size={18} fill="currentColor"/></button><button className="play-button" onClick={()=>{if(current?.src)setPlaying(v=>!v);else{const t=tracks.find(x=>x.src);if(t)play(t);else setToast("Импортируй аудиофайл для воспроизведения.");}}}>{playing?<Pause size={18} fill="currentColor"/>:<Play size={18} fill="currentColor"/>}</button><button className="control" onClick={next}><SkipForward size={18} fill="currentColor"/></button><button className={repeat?"control active-control":"control"} onClick={()=>setRepeat(v=>!v)}><Repeat2 size={16}/></button></div><div className="progress-row"><span>{audio.current?time(audio.current.currentTime):"0:00"}</span><input type="range" min="0" max="100" value={progress} onChange={e=>{const v=Number(e.target.value);setProgress(v);if(audio.current?.duration)audio.current.currentTime=v/100*audio.current.duration;}}/><span>{current?.duration??"0:00"}</span></div></div><div className="player-right"><button className="control" onClick={()=>setQueueOpen(v=>!v)}><ListMusic size={17}/></button><button className="control" onClick={()=>setSection("Lyrics")}><Mic2 size={17}/></button><button className="control" onClick={()=>setEqOpen(true)}><SlidersHorizontal size={17}/></button><Volume2 size={17}/><input className="volume-range" type="range" min="0" max="100" value={volume} onChange={e=>setVolume(Number(e.target.value))}/><button className="control" onClick={()=>setQueueOpen(true)}><Maximize2 size={16}/></button></div></footer>
+<input ref={picker} hidden type="file" accept="audio/*" multiple onChange={e=>void importAudio(e.target.files)}/>
+</div>;
 }
-
-export default function App() {
-  const [tracks, setTracks] = useState(initialTracks);
-  const [current, setCurrent] = useState<Track>(initialTracks[0]);
-  const [playing, setPlaying] = useState(false);
-  const [section, setSection] = useState("Overview");
-  const [query, setQuery] = useState("");
-  const [queueOpen, setQueueOpen] = useState(false);
-  const [volume, setVolume] = useState(72);
-  const [progress, setProgress] = useState(31);
-  const [shuffle, setShuffle] = useState(false);
-  const [repeat, setRepeat] = useState(false);
-  const [localOnly, setLocalOnly] = useState(false);
-  const audioRef = useRef<HTMLAudioElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  const visibleTracks = useMemo(() => tracks.filter(t =>
-    (section !== "Liked" || t.liked) &&
-    (t.title + " " + t.artist + " " + t.album).toLowerCase().includes(query.toLowerCase())
-  ), [tracks, section, query]);
-
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio) return;
-    audio.volume = volume / 100;
-    if (current.src) {
-      audio.src = current.src;
-      if (playing) void audio.play().catch(() => setPlaying(false));
-    } else {
-      audio.removeAttribute("src");
-      audio.load();
-    }
-  }, [current, volume]);
-
-  useEffect(() => {
-    const audio = audioRef.current;
-    if (!audio || !current.src) return;
-    if (playing) void audio.play().catch(() => setPlaying(false));
-    else audio.pause();
-  }, [playing, current]);
-
-  function toggleLike(id: number) {
-    setTracks(prev => prev.map(t => t.id === id ? { ...t, liked: !t.liked } : t));
-    if (current.id === id) setCurrent(prev => ({ ...prev, liked: !prev.liked }));
-  }
-  function playTrack(track: Track) { setCurrent(track); setPlaying(Boolean(track.src)); }
-  function nextTrack() {
-    const idx = tracks.findIndex(t => t.id === current.id);
-    const next = shuffle ? tracks[Math.floor(Math.random() * tracks.length)] : tracks[(idx + 1) % tracks.length];
-    if (next) playTrack(next);
-  }
-  function importFiles(files: FileList | null) {
-    if (!files) return;
-    const added = Array.from(files).filter(f => f.type.startsWith("audio/")).map((file, i) => ({
-      id: Date.now() + i, title: file.name.replace(/\.[^.]+$/, ""), artist: "Local file",
-      album: "On this device", duration: "--:--",
-      cover: "linear-gradient(145deg,#454545,#101010)", src: URL.createObjectURL(file),
-    }));
-    if (added.length) { setTracks(prev => [...added, ...prev]); setLocalOnly(true); setSection("Library"); playTrack(added[0]); }
-  }
-
-  return <div className="app-shell">
-    <audio ref={audioRef} onTimeUpdate={e => { const a = e.currentTarget; if (a.duration) setProgress(a.currentTime / a.duration * 100); }} onEnded={nextTrack} />
-    <aside className="sidebar">
-      <div className="brand"><div className="brand-symbol">N<span>•</span></div><div><b>NOIR</b><small>LISTEN IN THE DARK</small></div></div>
-      <div className="side-label">WORKSPACE</div>
-      <nav>{navItems.map(item => <button key={item.label} className={section === item.label ? "nav-item active" : "nav-item"} onClick={() => setSection(item.label)}><item.icon size={17}/><span>{item.label}</span>{item.label === "Library" && <span className="nav-count">{tracks.length}</span>}</button>)}</nav>
-      <div className="side-label side-label-spaced">YOUR COLLECTION</div>
-      <button className={section === "Liked" ? "nav-item active" : "nav-item"} onClick={() => setSection("Liked")}><Heart size={17}/><span>Liked tracks</span></button>
-      <button className="nav-item" onClick={() => setQueueOpen(true)}><ListMusic size={17}/><span>Up next</span></button>
-      <div className="sidebar-bottom">
-        <div className="storage-card"><div className="storage-icon"><Disc3 size={18}/></div><div><b>YOUR SOUND. YOUR RULES.</b><p>Bring your own music into NOIR.</p></div><button onClick={() => fileRef.current?.click()} aria-label="Import music"><Plus size={17}/></button></div>
-        <button className="nav-item" onClick={() => setSection("Settings")}><Settings2 size={17}/><span>Settings</span></button>
-        <div className="profile"><div className="avatar">N</div><div><b>LOCAL LISTENER</b><small>PERSONAL LIBRARY</small></div><MoreHorizontal size={18}/></div>
-      </div>
-    </aside>
-
-    <main className="main-panel">
-      <header className="topbar">
-        <div className="breadcrumbs"><span>NOIR</span><span className="slash">/</span><b>{section.toUpperCase()}</b></div>
-        <div className="top-actions"><div className="searchbox"><Search size={16}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search your music..." /><kbd>⌘ K</kbd></div><button className="icon-button" onClick={() => setQueueOpen(v => !v)} aria-label="Toggle queue"><ListMusic size={18}/></button><button className="icon-button" aria-label="More options"><MoreHorizontal size={19}/></button></div>
-      </header>
-
-      <div className="content">
-        <section className="hero">
-          <div className="hero-copy"><div className="eyebrow"><span className="live-dot"/> YOUR PERSONAL SOUND SYSTEM <span className="eyebrow-line"/></div><h1>Music, without<br/><em>the noise.</em></h1><p>A quieter place for the music that moves you.<br/>Your library. Your rhythm. Your rules.</p><div className="hero-actions"><button className="primary-button" onClick={() => playTrack(visibleTracks[0] || tracks[0])}><Play size={15} fill="currentColor"/> PLAY YOUR LIBRARY</button><button className="text-button" onClick={() => fileRef.current?.click()}><Upload size={15}/> IMPORT MUSIC</button></div></div>
-          <div className="hero-art"><div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="hero-disc"><div className="disc-grooves"/><div className="disc-center">N<span>•</span></div></div><div className="art-caption"><span>FIG. 001</span><span>FORM FOLLOWS FEELING</span></div></div>
-          <div className="hero-index">001 <span>/</span> 004</div>
-        </section>
-
-        <div className="section-heading"><div><div className="eyebrow muted">CURATED FOR YOU</div><h2>{section === "Liked" ? "Your favourites" : section === "Library" ? "Your library" : section === "Settings" ? "Preferences" : "In rotation"}<span className="heading-period">.</span></h2></div><div className="section-tools"><span>{visibleTracks.length.toString().padStart(2,"0")} TRACKS</span><button className="filter-button"><SlidersHorizontal size={15}/> FILTER</button></div></div>
-
-        {section === "Settings" ? <div className="settings-panel"><h3>Playback & library</h3><p>NOIR is currently running as a local-library prototype.</p><div className="setting-row"><div><b>Local audio library</b><small>Import audio files stored on this device.</small></div><button className="outline-button" onClick={() => fileRef.current?.click()}>IMPORT FILES</button></div><div className="setting-row"><div><b>Shuffle playback</b><small>Play tracks in a random order.</small></div><button className={shuffle ? "toggle on" : "toggle"} onClick={() => setShuffle(v => !v)}><span/></button></div><div className="setting-row"><div><b>Repeat</b><small>Keep the current listening session going.</small></div><button className={repeat ? "toggle on" : "toggle"} onClick={() => setRepeat(v => !v)}><span/></button></div></div> :
-        <div className="track-table"><div className="table-head"><span>#</span><span>TRACK</span><span>ALBUM</span><span>TIME</span><span/></div>
-          {visibleTracks.map((track, i) => <div key={track.id} className={current.id === track.id ? "track-row current" : "track-row"} onDoubleClick={() => playTrack(track)}>
-            <span className="track-number">{current.id === track.id && playing ? <AudioLines size={15}/> : String(i+1).padStart(2,"0")}</span>
-            <div className="track-info"><Cover track={track}/><div><b>{track.title}</b><small>{track.artist}</small></div></div>
-            <span className="album-name">{track.album}</span><span className="duration">{track.duration}</span>
-            <div className="track-actions"><button onClick={() => toggleLike(track.id)} className={track.liked ? "liked" : ""} aria-label="Like track"><Heart size={16} fill={track.liked ? "currentColor" : "none"}/></button><button aria-label="More track options"><MoreHorizontal size={17}/></button></div>
-          </div>)}
-          {visibleTracks.length === 0 && <div className="empty-state"><Music2 size={26}/><b>Nothing here yet.</b><span>Try another search or import some music.</span></div>}
-        </div>}
-        <div className="bottom-note"><span>NOIR / DESIGNED FOR DEEP LISTENING</span><span>{localOnly ? "LOCAL FILES ADDED" : "LOCAL DEMO LIBRARY"} <span className="note-dot"/> WINDOWS 10 / 11</span></div>
-      </div>
-    </main>
-
-    <aside className={queueOpen ? "queue-panel open" : "queue-panel"}>
-      <div className="queue-head"><div><span className="eyebrow muted">YOUR SESSION</span><h3>Up next<span className="heading-period">.</span></h3></div><button className="icon-button" onClick={() => setQueueOpen(false)}><X size={18}/></button></div>
-      <div className="now-playing-card"><Cover track={current} large/><div><small>NOW PLAYING</small><b>{current.title}</b><span>{current.artist}</span></div><AudioLines size={18}/></div>
-      <div className="queue-label">NEXT IN LINE <span>{tracks.length.toString().padStart(2,"0")}</span></div>
-      {tracks.filter(t => t.id !== current.id).slice(0,6).map((t,i) => <button className="queue-row" key={t.id} onClick={() => playTrack(t)}><span>{String(i+1).padStart(2,"0")}</span><Cover track={t}/><div><b>{t.title}</b><small>{t.artist}</small></div><span className="duration">{t.duration}</span></button>)}
-      <div className="queue-footer"><button onClick={() => setQueueOpen(false)}>CLOSE QUEUE <ChevronDown size={14}/></button></div>
-    </aside>
-
-    <footer className="player-bar">
-      <div className="player-track"><Cover track={current}/><div><b>{current.title}</b><small>{current.artist}</small></div><button className={current.liked ? "liked" : ""} onClick={() => toggleLike(current.id)} aria-label="Like current track"><Heart size={17} fill={current.liked ? "currentColor" : "none"}/></button></div>
-      <div className="player-center"><div className="transport"><button className={shuffle ? "control active-control" : "control"} onClick={() => setShuffle(v => !v)} aria-label="Shuffle"><Shuffle size={16}/></button><button className="control" onClick={() => { const idx = tracks.findIndex(t=>t.id===current.id); playTrack(tracks[(idx-1+tracks.length)%tracks.length]); }} aria-label="Previous"><SkipBack size={18} fill="currentColor"/></button><button className="play-button" onClick={() => setPlaying(v => !v)} aria-label={playing ? "Pause" : "Play"}>{playing ? <Pause size={18} fill="currentColor"/> : <Play size={18} fill="currentColor"/>}</button><button className="control" onClick={nextTrack} aria-label="Next"><SkipForward size={18} fill="currentColor"/></button><button className={repeat ? "control active-control" : "control"} onClick={() => setRepeat(v => !v)} aria-label="Repeat"><Repeat2 size={16}/></button></div><div className="progress-row"><span>{current.src && audioRef.current ? formatTime(audioRef.current.currentTime) : "1:12"}</span><input aria-label="Playback position" type="range" min="0" max="100" value={progress} onChange={e => { const p = Number(e.target.value); setProgress(p); if (audioRef.current?.duration) audioRef.current.currentTime = p / 100 * audioRef.current.duration; }}/><span>{current.duration}</span></div></div>
-      <div className="player-right"><button className="control" onClick={() => setQueueOpen(v=>!v)}><ListMusic size={17}/></button><button className="control"><AudioLines size={17}/></button><Volume2 size={17}/><input aria-label="Volume" className="volume-range" type="range" min="0" max="100" value={volume} onChange={e=>setVolume(Number(e.target.value))}/><button className="control"><Maximize2 size={16}/></button></div>
-    </footer>
-    <input ref={fileRef} hidden type="file" accept="audio/*" multiple onChange={e => importFiles(e.target.files)}/>
-  </div>;
-}
-
-function formatTime(seconds: number) { return Number.isFinite(seconds) ? Math.floor(seconds/60)+":"+String(Math.floor(seconds%60)).padStart(2,"0") : "0:00"; }
+function ListPlusIcon(){return <ListMusic size={16}/>;}
