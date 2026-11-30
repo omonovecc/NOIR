@@ -25,7 +25,7 @@ function Cover({track,large=false}:{track:Track;large?:boolean}){return <div cla
 export default function App(){
 const [tracks,setTracks]=useState(seed),[currentId,setCurrentId]=useState(1),[playing,setPlaying]=useState(false),[section,setSection]=useState("Overview"),[query,setQuery]=useState(""),[queueOpen,setQueueOpen]=useState(false),[volume,setVolume]=useState(72),[progress,setProgress]=useState(0),[shuffle,setShuffle]=useState(false),[repeat,setRepeat]=useState(false);
 const [playlists,setPlaylists]=useState<Playlist[]>(()=>read(PLAYLISTS,[])),[activePlaylist,setActivePlaylist]=useState<string|null>(null),[playlistName,setPlaylistName]=useState(""),[createOpen,setCreateOpen]=useState(false),[addTrack,setAddTrack]=useState<number|null>(null);
-const [eqOpen,setEqOpen]=useState(false),[eq,setEq]=useState(bands),[preset,setPreset]=useState("Flat"),[lyrics,setLyrics]=useState<Record<number,string>>(()=>read(LYRICS,{})),[lyricsOpen,setLyricsOpen]=useState(false),[lyricsDraft,setLyricsDraft]=useState(""),[toast,setToast]=useState("");
+const [eqOpen,setEqOpen]=useState(false),[eq,setEq]=useState(bands),[presetName,setPresetName]=useState("Flat"),[lyrics,setLyrics]=useState<Record<number,string>>(()=>read(LYRICS,{})),[lyricsOpen,setLyricsOpen]=useState(false),[lyricsDraft,setLyricsDraft]=useState(""),[toast,setToast]=useState("");
 const [sort,setSort]=useState("recent"),[ready,setReady]=useState(false);
 const audio=useRef<HTMLAudioElement>(null),picker=useRef<HTMLInputElement>(null),ctx=useRef<AudioContext|null>(null),filters=useRef<BiquadFilterNode[]>([]);
 const current=tracks.find(t=>t.id===currentId)??tracks[0],active=playlists.find(p=>p.id===activePlaylist);
@@ -47,7 +47,6 @@ const add=(id:string,trackId:number)=>{setPlaylists(a=>a.map(p=>p.id===id?{...p,
 const exportM3u=(p:Playlist)=>{const lines=["#EXTM3U",...p.trackIds.map(id=>{const t=tracks.find(x=>x.id===id);return t?"#EXTINF:-1,"+t.artist+" - "+t.title+"\n"+(t.local?t.title:t.src??t.title):"";}).filter(Boolean)];const u=URL.createObjectURL(new Blob([lines.join("\n")],{type:"audio/x-mpegurl"}));const a=document.createElement("a");a.href=u;a.download=p.name+".m3u";a.click();URL.revokeObjectURL(u);};
 const importM3u=async(file:File|null)=>{if(!file)return;const lines=(await file.text()).split(/\r?\n/).filter(x=>x&&!x.startsWith("#"));const ids=lines.map(path=>tracks.find(t=>t.title.toLowerCase()===path.split(/[\\/]/).pop()?.replace(/\.[^.]+$/,"").toLowerCase())?.id).filter((x):x is number=>x!==undefined);const p={id:crypto.randomUUID(),name:file.name.replace(/\.(m3u8?|txt)$/i,""),trackIds:ids};setPlaylists(a=>[...a,p]);setActivePlaylist(p.id);setSection("Playlist");setToast("Найдено треков: "+ids.length);};
 const setPreset=(name:string)=>{setPresetName(name);setEq(eq.map((b,i)=>({...b,gain:presets[name][i]})));};
-const [presetName,setPresetName]=useState("Flat");
 const setGain=(i:number,v:number)=>{setPresetName("Custom");setEq(eq.map((b,n)=>n===i?{...b,gain:v}:b));};
 const saveLyrics=()=>{if(current)setLyrics(a=>({...a,[current.id]:lyricsDraft}));setLyricsOpen(false);};
 
