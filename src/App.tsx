@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity, Album, ArrowDownToLine, AudioLines, ChevronDown, Disc3, Heart,
-  Home, ListMusic, Maximize2, MoreHorizontal, Music2, Pause, Play, Plus,
-  Search, Settings2, SkipBack, SkipForward, SlidersHorizontal, Volume2,
-  VolumeX, X, Shuffle, Repeat2, Upload, Radio, Library, Menu
+  AudioLines, ChevronDown, Disc3, Heart,
+  Home, Library, ListMusic, Maximize2, MoreHorizontal, Music2, Pause, Play, Plus,
+  Search, Settings2, Shuffle, SkipBack, SkipForward, SlidersHorizontal, Volume2,
+  X, Repeat2, Upload, Radio
 } from "lucide-react";
 
 type Track = { id: number; title: string; artist: string; album: string; duration: string; cover: string; src?: string; liked?: boolean };
